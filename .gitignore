@@ -1,1 +1,6 @@
 /.vorlage/
+/.godot/
+/.idea/
+/skills/
+*.tmp
+.DS_Store
