@@ -1,0 +1,227 @@
+name: Build & Release (macOS, Windows, Linux)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE_TAG: "4.7.2-stable"
+  GODOT_TEMPLATE_DIR: "4.7.2.stable"
+
+jobs:
+  test:
+    name: Headless & Multiplayer Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} (Linux x86_64)
+        run: |
+          curl -fsSL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_RELEASE_TAG}_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          rm -f godot.zip
+          godot --version
+
+      - name: Import project assets
+        run: godot --headless --path . --import --quit
+
+      - name: Run unit, AI, and Arcade simulation tests
+        run: godot --headless --path . res://tests/TestRunner.tscn
+
+      - name: Run live two-process ENet multiplayer test
+        run: |
+          godot --headless --path . res://tests/TestRunner.tscn -- --net-host > host.log 2>&1 &
+          HOST_PID=$!
+          sleep 0.8
+          godot --headless --path . res://tests/TestRunner.tscn -- --net-client > client.log 2>&1 &
+          CLIENT_PID=$!
+          set +e
+          wait $CLIENT_PID
+          CLIENT_EC=$?
+          wait $HOST_PID
+          HOST_EC=$?
+          set -e
+          echo "=== HOST LOG (exit $HOST_EC) ==="
+          cat host.log
+          echo "=== CLIENT LOG (exit $CLIENT_EC) ==="
+          cat client.log
+          exit $((HOST_EC + CLIENT_EC))
+
+  build:
+    name: Export Linux, Windows & macOS
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.tag }}"
+          else
+            VERSION="${GITHUB_REF_NAME}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building release: ${VERSION}"
+
+      - name: Install Godot ${{ env.GODOT_VERSION }} and export templates
+        run: |
+          curl -fsSL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_RELEASE_TAG}_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          rm -f godot.zip
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}"
+          curl -fsSL -o templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE_TAG}/Godot_v${GODOT_RELEASE_TAG}_export_templates.tpz"
+          unzip -q templates.tpz -d templates_tmp
+          mv templates_tmp/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/"
+          rm -rf templates.tpz templates_tmp
+
+      - name: Import project before export
+        run: godot --headless --path . --import --quit
+
+      - name: Export Linux (x86_64)
+        run: |
+          mkdir -p build/linux dist
+          godot --headless --path . --export-release "Linux" build/linux/bomb-runner.x86_64
+          chmod +x build/linux/bomb-runner.x86_64
+          cp README.md build/linux/README.md
+          (cd build/linux && zip -q -r "../../dist/bomb-runner-${{ steps.meta.outputs.version }}-linux-x86_64.zip" .)
+          ls -lh dist/
+
+      - name: Export Windows (x86_64)
+        run: |
+          mkdir -p build/windows dist
+          godot --headless --path . --export-release "Windows Desktop" build/windows/bomb-runner.exe
+          cp README.md build/windows/README.md
+          (cd build/windows && zip -q -r "../../dist/bomb-runner-${{ steps.meta.outputs.version }}-windows-x86_64.zip" .)
+          ls -lh dist/
+
+      - name: Export macOS (Universal arm64 + x86_64)
+        run: |
+          mkdir -p build/macos
+          godot --headless --path . --export-release "macOS" build/macos/BombRunner.zip
+          ls -lh build/macos/
+
+      - name: Upload Linux & Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-builds
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Upload unsigned macOS bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-unsigned
+          path: build/macos/BombRunner.zip
+          if-no-files-found: error
+
+  sign-macos:
+    name: Ad-Hoc Sign & Package macOS Universal App
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - name: Download unsigned macOS bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-unsigned
+          path: work
+
+      - name: Ad-hoc sign .app bundle for Apple Silicon & Intel
+        run: |
+          mkdir -p unpacked dist
+          ditto -x -k work/BombRunner.zip unpacked
+          APP_PATH="$(find unpacked -maxdepth 2 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found inside BombRunner.zip!"
+            ls -la unpacked
+            exit 1
+          fi
+          echo "Signing: $APP_PATH"
+          chmod +x "$APP_PATH/Contents/MacOS/"*
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          OUT_ZIP="dist/bomb-runner-${{ needs.build.outputs.version }}-macos-universal.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$OUT_ZIP"
+          ls -lh "$OUT_ZIP"
+
+      - name: Upload signed macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-signed
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build, sign-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare release files and SHA256 checksums
+        run: |
+          mkdir -p release-files
+          mv artifacts/desktop-builds/*.zip release-files/
+          mv artifacts/macos-signed/*.zip release-files/
+          (cd release-files && sha256sum *.zip > SHA256SUMS.txt)
+          ls -lh release-files/
+          cat release-files/SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.version }}
+        run: |
+          cat > release_notes.md <<'EOF'
+          ## Bomb Runner — Classic Dynablaster / Bomberman
+
+          Retro 16-Bit Arcade Action gebaut mit Godot 4:
+          - **1P Arcade Mode** (Valcom, O'Neal, Pass, verstecktes Ausgangsportal & Highscore)
+          - **Local Battle** (1–2 Spieler an einer Tastatur + KI-Bots, 3 Arena-Themes, Skulls & Hurry Up! Sudden Death)
+          - **Netzwerk-Multiplayer (LAN & Online)** über ENet mit automatischer LAN-Spielsuche, direkter IP-Verbindung, Lobby-Chat & Ready-System
+
+          ### Downloads
+          - **macOS (Apple Silicon & Intel Universal):** `bomb-runner-*-macos-universal.zip`
+            *(Hinweis beim ersten Start auf macOS: Da die App ad-hoc signiert und nicht Apple-notarisiert ist, ggf. einmalig Rechtsklick → „Öffnen“ oder im Terminal `xattr -cr "Bomb Runner.app"` ausführen.)*
+          - **Windows (64-Bit):** `bomb-runner-*-windows-x86_64.zip` → `bomb-runner.exe` starten
+          - **Linux (64-Bit):** `bomb-runner-*-linux-x86_64.zip` → `./bomb-runner.x86_64` starten
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+            gh release edit "$TAG" --notes-file release_notes.md
+          else
+            gh release create "$TAG" release-files/* \
+              --title "Bomb Runner $TAG" \
+              --notes-file release_notes.md
+          fi

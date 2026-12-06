@@ -35,6 +35,17 @@ Ein Retro-Arcade-Spiel in **Godot 4**, inspiriert vom Charme des klassischen **D
 
 ---
 
+## Downloads (GitHub Releases)
+
+Fertige Builds für **macOS (Universal Apple Silicon & Intel)**, **Windows (x86_64)** und **Linux (x86_64)** werden automatisch über GitHub Actions ([release.yml](.github/workflows/release.yml)) gebaut und auf der [Releases-Seite](https://github.com/krocon/bomb-runner/releases) veröffentlicht.
+
+- Neues Release erstellen:
+  ```bash
+  git tag v1.0.1 && git push origin v1.0.1
+  ```
+
+---
+
 ## Starten
 
 Voraussetzung: **Godot 4.x** (getestet mit Godot 4.7.2).

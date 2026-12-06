@@ -2,5 +2,6 @@
 /.godot/
 /.idea/
 /skills/
+/build/
 *.tmp
 .DS_Store
