@@ -3,6 +3,7 @@ extends Node
 var _arena: ArenaController
 var _hud: GameHUD
 var _title: TitleScreen
+var _campaign_setup: CampaignSetup
 var _local_setup: LocalBattleSetup
 var _network_screen: NetworkScreen
 var _info_overlays: InfoOverlays
@@ -38,6 +39,10 @@ func _ready() -> void:
 	_title = TitleScreen.new()
 	ui_layer.add_child(_title)
 
+	_campaign_setup = CampaignSetup.new()
+	_campaign_setup.visible = false
+	ui_layer.add_child(_campaign_setup)
+
 	_local_setup = LocalBattleSetup.new()
 	_local_setup.visible = false
 	ui_layer.add_child(_local_setup)
@@ -71,12 +76,16 @@ func _connect_signals() -> void:
 	GameConfig.crt_toggled.connect(func(en: bool): _crt_rect.visible = en)
 
 	# Title signals
-	_title.arcade_selected.connect(_start_arcade)
+	_title.arcade_selected.connect(_show_campaign_setup)
 	_title.local_battle_selected.connect(_show_local_setup)
 	_title.network_selected.connect(_show_network)
 	_title.how_to_play_selected.connect(func(): _info_overlays.show_how_to_play())
 	_title.settings_selected.connect(func(): _info_overlays.show_settings())
 	_title.quit_selected.connect(func(): get_tree().quit())
+
+	# Campaign setup signals
+	_campaign_setup.back_requested.connect(_show_title)
+	_campaign_setup.start_campaign.connect(_start_match)
 
 	# Local setup signals
 	_local_setup.back_requested.connect(_show_title)
@@ -117,6 +126,7 @@ func _show_title() -> void:
 	_arena.visible = false
 	_hud.visible = false
 	_hud.hide_overlays()
+	_campaign_setup.visible = false
 	_local_setup.visible = false
 	_network_screen.visible = false
 	_network_screen.close_screen()
@@ -125,8 +135,17 @@ func _show_title() -> void:
 	AudioManager.play_bgm("title")
 
 
+func _show_campaign_setup() -> void:
+	_title.visible = false
+	_local_setup.visible = false
+	_network_screen.visible = false
+	_network_screen.close_screen()
+	_campaign_setup.visible = true
+
+
 func _show_local_setup() -> void:
 	_title.visible = false
+	_campaign_setup.visible = false
 	_network_screen.visible = false
 	_network_screen.close_screen()
 	_local_setup.visible = true
@@ -134,19 +153,21 @@ func _show_local_setup() -> void:
 
 func _show_network() -> void:
 	_title.visible = false
+	_campaign_setup.visible = false
 	_local_setup.visible = false
 	_network_screen.visible = true
 	_network_screen.open_screen()
 
 
 func _start_arcade() -> void:
-	GameConfig.setup_arcade_config(1)
+	GameConfig.setup_arcade_config(1, 1)
 	_start_match(GameConfig.match_config)
 
 
 func _start_match(cfg: Dictionary) -> void:
 	_in_game = true
 	_title.visible = false
+	_campaign_setup.visible = false
 	_local_setup.visible = false
 	_network_screen.visible = false
 	_info_overlays.visible = false
@@ -165,8 +186,7 @@ func _toggle_pause() -> void:
 
 
 func _set_pause(p: bool) -> void:
-	if _arena.mode == GameConfig.GameMode.NET_BATTLE:
-		# Online match: Escape opens exit confirmation without freezing server
+	if _arena.is_net_mode():
 		_hud.set_pause_visible(p)
 		return
 	_arena.set_paused(p)
@@ -175,11 +195,11 @@ func _set_pause(p: bool) -> void:
 
 func _on_rematch() -> void:
 	_hud.hide_overlays()
-	if _arena.mode == GameConfig.GameMode.NET_BATTLE:
+	if _arena.is_net_mode():
 		if NetworkManager.is_host():
 			NetworkManager.host_start_match()
 	elif _arena.mode == GameConfig.GameMode.ARCADE:
-		_start_arcade()
+		_start_match(GameConfig.match_config)
 	else:
 		_start_match(GameConfig.match_config)
 

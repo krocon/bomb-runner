@@ -18,6 +18,8 @@ var _lan_list: VBoxContainer
 var _lobby_header_lbl: Label
 var _lobby_ip_lbl: Label
 var _slot_panels: Array[Dictionary] = []
+var _mode_btn: Button
+var _size_btn: Button
 var _theme_btn: Button
 var _wins_btn: Button
 var _time_btn: Button
@@ -349,15 +351,17 @@ func _build_lobby_view() -> void:
 	_lobby_view.add_child(opt_card)
 
 	var ovb := VBoxContainer.new()
-	ovb.add_theme_constant_override("separation", 8)
+	ovb.add_theme_constant_override("separation", 5)
 	opt_card.add_child(ovb)
 
 	var otitle := Label.new()
 	otitle.text = "MATCH SETTINGS"
-	otitle.add_theme_font_size_override("font_size", 12)
+	otitle.add_theme_font_size_override("font_size", 11)
 	otitle.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
 	ovb.add_child(otitle)
 
+	_mode_btn = _make_lobby_opt(ovb, _cycle_net_mode)
+	_size_btn = _make_lobby_opt(ovb, _cycle_net_size)
 	_theme_btn = _make_lobby_opt(ovb, _cycle_net_theme)
 	_wins_btn = _make_lobby_opt(ovb, _cycle_net_wins)
 	_time_btn = _make_lobby_opt(ovb, _cycle_net_time)
@@ -440,7 +444,7 @@ func _build_lobby_view() -> void:
 func _make_lobby_opt(parent: VBoxContainer, cb: Callable) -> Button:
 	var btn := Button.new()
 	GameConfig.style_retro_button(btn)
-	btn.add_theme_font_size_override("font_size", 11)
+	btn.add_theme_font_size_override("font_size", 10)
 	btn.pressed.connect(func():
 		if NetworkManager.is_host():
 			AudioManager.play_sfx("menu_move")
@@ -541,7 +545,8 @@ func _on_lan_servers_updated(servers: Array) -> void:
 		var in_game: bool = bool(srv.get("in_game", false))
 
 		var btn := Button.new()
-		btn.text = "%s (%d/%d) [%s]%s" % [hname, pl, mp, ip, " IN GAME" if in_game else ""]
+		var rmode := str(srv.get("mode", "BATTLE"))
+		btn.text = "[%s] %s (%d/%d) [%s]%s" % [rmode, hname, pl, mp, ip, " IN GAME" if in_game else ""]
 		btn.disabled = in_game
 		GameConfig.style_retro_button(btn, Color(0.45, 0.96, 0.55))
 		btn.add_theme_font_size_override("font_size", 10)
@@ -596,12 +601,28 @@ func _on_lobby_updated(state: Dictionary) -> void:
 		else:
 			rlbl.text = ""
 
-	var tname: String = str(state.get("theme", "classic"))
-	_theme_btn.text = "ARENA: %s" % GameConfig.THEME_LABELS.get(tname, "CLASSIC")
-	_wins_btn.text = "TROPHIES: %d" % int(state.get("wins_needed", 3))
-	_time_btn.text = "TIME: %d SEC" % int(state.get("round_time", 120))
-	_skulls_btn.text = "SKULLS: %s" % ("ON" if bool(state.get("skulls_enabled", true)) else "OFF")
+	var is_coop := int(state.get("net_mode", GameConfig.GameMode.NET_BATTLE)) == GameConfig.GameMode.NET_COOP
+	var asize := int(state.get("arena_size", GameConfig.ArenaSize.CLASSIC_15X13))
+	_mode_btn.text = "MODE: CO-OP (1-4P)" if is_coop else "MODE: BATTLE PvP"
+	_size_btn.text = "GRID: CLASSIC 15x13" if asize == GameConfig.ArenaSize.CLASSIC_15X13 else "GRID: LARGE 19x15"
 
+	if is_coop:
+		var sw := int(state.get("start_world", 1))
+		_theme_btn.text = "WORLD: %s" % str(GameConfig.THEME_LABELS.get(GameConfig.get_world_theme(sw), "W1"))
+		_wins_btn.text = "FRIENDLY FIRE: %s" % ("ON" if bool(state.get("friendly_fire", false)) else "OFF")
+		_time_btn.visible = false
+		_skulls_btn.visible = false
+	else:
+		var tname: String = str(state.get("theme", "wall"))
+		_theme_btn.text = "ARENA: %s" % str(GameConfig.THEME_LABELS.get(tname, "W1: THE WALL"))
+		_wins_btn.text = "TROPHIES: %d" % int(state.get("wins_needed", 3))
+		_time_btn.text = "TIME: %d SEC" % int(state.get("round_time", 120))
+		_skulls_btn.text = "SKULLS: %s" % ("ON" if bool(state.get("skulls_enabled", true)) else "OFF")
+		_time_btn.visible = true
+		_skulls_btn.visible = true
+
+	_mode_btn.disabled = not host
+	_size_btn.disabled = not host
 	_theme_btn.disabled = not host
 	_wins_btn.disabled = not host
 	_time_btn.disabled = not host
@@ -611,17 +632,39 @@ func _on_lobby_updated(state: Dictionary) -> void:
 	_ready_btn.visible = not host
 
 
+func _cycle_net_mode() -> void:
+	var cur := int(NetworkManager.lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE))
+	var nxt := GameConfig.GameMode.NET_COOP if cur == GameConfig.GameMode.NET_BATTLE else GameConfig.GameMode.NET_BATTLE
+	NetworkManager.host_update_setting("net_mode", nxt)
+
+
+func _cycle_net_size() -> void:
+	var cur := int(NetworkManager.lobby_state.get("arena_size", GameConfig.ArenaSize.CLASSIC_15X13))
+	var nxt := GameConfig.ArenaSize.LARGE_19X15 if cur == GameConfig.ArenaSize.CLASSIC_15X13 else GameConfig.ArenaSize.CLASSIC_15X13
+	NetworkManager.host_update_setting("arena_size", nxt)
+
+
 func _cycle_net_theme() -> void:
-	var cur := str(NetworkManager.lobby_state.get("theme", "classic"))
-	var idx := (GameConfig.THEME_NAMES.find(cur) + 1) % GameConfig.THEME_NAMES.size()
-	NetworkManager.host_update_setting("theme", GameConfig.THEME_NAMES[idx])
+	var is_coop := int(NetworkManager.lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE)) == GameConfig.GameMode.NET_COOP
+	if is_coop:
+		var sw := (int(NetworkManager.lobby_state.get("start_world", 1)) % GameConfig.TOTAL_WORLDS) + 1
+		NetworkManager.host_update_setting("start_world", sw)
+	else:
+		var cur := str(NetworkManager.lobby_state.get("theme", "wall"))
+		var idx := (GameConfig.THEME_NAMES.find(cur) + 1) % GameConfig.THEME_NAMES.size()
+		NetworkManager.host_update_setting("theme", GameConfig.THEME_NAMES[idx])
 
 
 func _cycle_net_wins() -> void:
-	var choices := [1, 2, 3, 5]
-	var cur := int(NetworkManager.lobby_state.get("wins_needed", 3))
-	var idx := (choices.find(cur) + 1) % choices.size()
-	NetworkManager.host_update_setting("wins_needed", choices[idx])
+	var is_coop := int(NetworkManager.lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE)) == GameConfig.GameMode.NET_COOP
+	if is_coop:
+		var ff := bool(NetworkManager.lobby_state.get("friendly_fire", false))
+		NetworkManager.host_update_setting("friendly_fire", not ff)
+	else:
+		var choices := [1, 2, 3, 5]
+		var cur := int(NetworkManager.lobby_state.get("wins_needed", 3))
+		var idx := (choices.find(cur) + 1) % choices.size()
+		NetworkManager.host_update_setting("wins_needed", choices[idx])
 
 
 func _cycle_net_time() -> void:

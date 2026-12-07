@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5ooocp2f0wm1"
-path="res://.godot/imported/tiles_magma.png-9b9d33322712ecb96f9bea9233d32861.ctex"
+uid="uid://b4gy7w35sdg42"
+path="res://.godot/imported/tiles_final.png-19b4a9a1ce4a159cf77f16b091524e80.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/tiles_magma.png"
-dest_files=["res://.godot/imported/tiles_magma.png-9b9d33322712ecb96f9bea9233d32861.ctex"]
+source_file="res://assets/sprites/tiles_final.png"
+dest_files=["res://.godot/imported/tiles_final.png-19b4a9a1ce4a159cf77f16b091524e80.ctex"]
 
 [params]
 

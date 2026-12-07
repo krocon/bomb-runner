@@ -75,7 +75,7 @@ func compute_input(player: BomberPlayer, arena, difficulty: int, delta: float) -
 		move_dir = target_dir
 	else:
 		# Move toward arena center (safe from sudden death perimeter)
-		var center := Vector2i(GameConfig.GRID_W / 2, GameConfig.GRID_H / 2)
+		var center := Vector2i(GameConfig.grid_w / 2, GameConfig.grid_h / 2)
 		var best_dist := 999
 		for d in DIRS:
 			var nc := cell + d

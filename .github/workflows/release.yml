@@ -43,7 +43,7 @@ jobs:
       - name: Run unit, AI, and Arcade simulation tests
         run: godot --headless --path . res://tests/TestRunner.tscn
 
-      - name: Run live two-process ENet multiplayer test
+      - name: Run live two-process ENet Battle & Co-Op multiplayer tests
         run: |
           godot --headless --path . res://tests/TestRunner.tscn -- --net-host > host.log 2>&1 &
           HOST_PID=$!
@@ -51,16 +51,25 @@ jobs:
           godot --headless --path . res://tests/TestRunner.tscn -- --net-client > client.log 2>&1 &
           CLIENT_PID=$!
           set +e
-          wait $CLIENT_PID
-          CLIENT_EC=$?
-          wait $HOST_PID
-          HOST_EC=$?
+          wait $CLIENT_PID; C1=$?
+          wait $HOST_PID; H1=$?
           set -e
-          echo "=== HOST LOG (exit $HOST_EC) ==="
-          cat host.log
-          echo "=== CLIENT LOG (exit $CLIENT_EC) ==="
-          cat client.log
-          exit $((HOST_EC + CLIENT_EC))
+          echo "=== BATTLE HOST ($H1) ==="; cat host.log
+          echo "=== BATTLE CLIENT ($C1) ==="; cat client.log
+          if [ $((H1 + C1)) -ne 0 ]; then exit 1; fi
+
+          godot --headless --path . res://tests/TestRunner.tscn -- --net-host --coop > host_coop.log 2>&1 &
+          HOST2=$!
+          sleep 0.8
+          godot --headless --path . res://tests/TestRunner.tscn -- --net-client --coop > client_coop.log 2>&1 &
+          CLIENT2=$!
+          set +e
+          wait $CLIENT2; C2=$?
+          wait $HOST2; H2=$?
+          set -e
+          echo "=== CO-OP HOST ($H2) ==="; cat host_coop.log
+          echo "=== CO-OP CLIENT ($C2) ==="; cat client_coop.log
+          exit $((H2 + C2))
 
   build:
     name: Export Linux, Windows & macOS
@@ -203,12 +212,15 @@ jobs:
           TAG: ${{ needs.build.outputs.version }}
         run: |
           cat > release_notes.md <<'EOF'
-          ## Bomb Runner — Classic Dynablaster / Bomberman
+          ## Bomb Runner — 1992 Dyna Blaster Edition
 
-          Retro 16-Bit Arcade Action gebaut mit Godot 4:
-          - **1P Arcade Mode** (Valcom, O'Neal, Pass, verstecktes Ausgangsportal & Highscore)
-          - **Local Battle** (1–2 Spieler an einer Tastatur + KI-Bots, 3 Arena-Themes, Skulls & Hurry Up! Sudden Death)
-          - **Netzwerk-Multiplayer (LAN & Online)** über ENet mit automatischer LAN-Spielsuche, direkter IP-Verbindung, Lobby-Chat & Ready-System
+          Retro 16-Bit Arcade Action gebaut mit Godot 4, orientiert am Original **Dyna Blaster (1992 DOS / Amiga)**:
+          - **Alle 8 Original-Welten** (*The Wall, Rock Mountains, River, Forest, Lava Cave, Castle I, Castle II, Final Chamber*) mit **64 regulären Stages + 8 Bosskämpfen** (*Arion, Bubbles, Warp Man, Black Bomberman*)
+          - **Alle 11 Original-Handbuch-Power-Ups**: Flamme, Bombe, Full Fire, Rollschuhe, **Fernbedienung (`F`/`X`)**, **Bomb Pass**, **Wall Pass**, **Fire Vest (Jacke)**, **1-UP**, Bomb Kick & Skull
+          - **2 Spielfeldgrößen wählbar**: **Classic 15×13** (Original 1992) oder **Large 19×15** (55 % mehr Platz für 4-Spieler-Action)
+          - **Netzwerk-Multiplayer für 1–4 Spieler (LAN & Online über ENet)**:
+            - **Network Battle PvP** (1–4 Menschen + optionale KI-Bots)
+            - **Network Co-Op Campaign** (1–4 Menschen gemeinsam durch alle 8 Welten & Bosse, Friendly Fire umschaltbar)
 
           ### Downloads
           - **macOS (Apple Silicon & Intel Universal):** `bomb-runner-*-macos-universal.zip`

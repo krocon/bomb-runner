@@ -12,7 +12,7 @@ enum NetRole {
 
 var role: NetRole = NetRole.OFFLINE
 var lobby_state: Dictionary = {}
-var discovered_servers: Dictionary = {}  # key: "ip:port" -> { name, ip, port, players, max_players, theme, in_game, last_seen }
+var discovered_servers: Dictionary = {}
 
 var _host_port: int = DEFAULT_PORT
 var _in_game: bool = false
@@ -21,7 +21,6 @@ var _listener: PacketPeerUDP = null
 var _broadcast_timer: float = 0.0
 var _local_player_name: String = "BOMBER"
 
-# Signals for UI & Arena
 signal lobby_updated(state: Dictionary)
 signal chat_received(sender: String, slot: int, text: String)
 signal connection_succeeded()
@@ -32,7 +31,7 @@ signal match_start_requested(config: Dictionary)
 signal return_to_lobby_requested()
 
 # In-game signals bridged from RPCs
-signal client_input_received(peer_id: int, move_dir: Vector2i, bomb_seq: int)
+signal client_input_received(peer_id: int, move_dir: Vector2i, bomb_seq: int, det_seq: int)
 signal state_snapshot_received(snapshot: Dictionary)
 signal game_event_received(event_type: String, payload: Dictionary)
 
@@ -50,14 +49,12 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	# Host LAN broadcast beacon
 	if role == NetRole.HOST and _broadcaster != null:
 		_broadcast_timer -= delta
 		if _broadcast_timer <= 0.0:
 			_broadcast_timer = 1.0
 			_send_lan_beacon()
 
-	# Client LAN discovery listener
 	if _listener != null:
 		var changed := false
 		while _listener.get_available_packet_count() > 0:
@@ -73,7 +70,6 @@ func _process(delta: float) -> void:
 				discovered_servers[key] = parsed
 				changed = true
 
-		# Prune stale LAN entries (> 4s old)
 		var now_ms := Time.get_ticks_msec()
 		for k in discovered_servers.keys().duplicate():
 			if now_ms - int(discovered_servers[k].get("last_seen", 0)) > 4000:
@@ -104,8 +100,7 @@ func get_local_peer_id() -> int:
 
 func get_local_slot() -> int:
 	var my_id := get_local_peer_id()
-	var slots: Array = lobby_state.get("slots", [])
-	for s in slots:
+	for s in lobby_state.get("slots", []):
 		if s.get("type", "") == "human" and int(s.get("peer_id", -1)) == my_id:
 			return int(s.get("slot", 0))
 	return -1
@@ -121,16 +116,12 @@ func get_lan_ips() -> Array[String]:
 	return ips
 
 
-# ---------------------------------------------------------------------------
-# LAN Discovery
-# ---------------------------------------------------------------------------
 func start_lan_discovery() -> void:
 	stop_lan_discovery()
 	discovered_servers.clear()
 	_listener = PacketPeerUDP.new()
 	var err := _listener.bind(DISCOVERY_PORT)
 	if err != OK:
-		# Port may already be in use by another local instance; silently allow manual IP join
 		_listener = null
 
 
@@ -162,21 +153,20 @@ func _send_lan_beacon() -> void:
 	for s in lobby_state.get("slots", []):
 		if s.get("type", "") == "human":
 			human_count += 1
+	var net_mode_str := "CO-OP" if int(lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE)) == GameConfig.GameMode.NET_COOP else "BATTLE"
 	var payload := {
 		"game": "bomb-runner",
 		"host_name": lobby_state.get("host_name", "HOST"),
 		"port": _host_port,
 		"players": human_count,
 		"max_players": MAX_PLAYERS,
-		"theme": lobby_state.get("theme", "classic"),
+		"mode": net_mode_str,
+		"theme": lobby_state.get("theme", "wall"),
 		"in_game": _in_game,
 	}
 	_broadcaster.put_packet(JSON.stringify(payload).to_utf8_buffer())
 
 
-# ---------------------------------------------------------------------------
-# Host / Join / Disconnect
-# ---------------------------------------------------------------------------
 func host_game(port: int, host_name: String) -> Error:
 	close_network()
 	var peer := ENetMultiplayerPeer.new()
@@ -195,10 +185,14 @@ func host_game(port: int, host_name: String) -> Error:
 	lobby_state = {
 		"host_name": _local_player_name,
 		"port": port,
-		"theme": "classic",
+		"net_mode": GameConfig.GameMode.NET_BATTLE,  # NET_BATTLE or NET_COOP (1-4P!)
+		"theme": "wall",
+		"start_world": 1,
+		"arena_size": GameConfig.ArenaSize.CLASSIC_15X13,
 		"wins_needed": 3,
 		"round_time": 120,
 		"skulls_enabled": true,
+		"friendly_fire": false,
 		"bot_difficulty": GameConfig.BotDifficulty.NORMAL,
 		"slots": [
 			{"slot": 0, "type": "human", "name": _local_player_name, "peer_id": 1, "ready": true, "control": 0},
@@ -240,19 +234,14 @@ func close_network() -> void:
 	lobby_state = {}
 
 
-# ---------------------------------------------------------------------------
-# MultiplayerPeer callbacks
-# ---------------------------------------------------------------------------
 func _on_peer_connected(_id: int) -> void:
-	# Wait for peer to call rpc_register_player
 	pass
 
 
 func _on_peer_disconnected(id: int) -> void:
 	if not is_host():
 		return
-	var slots: Array = lobby_state.get("slots", [])
-	for s in slots:
+	for s in lobby_state.get("slots", []):
 		if s.get("type", "") == "human" and int(s.get("peer_id", 0)) == id:
 			var old_name: String = str(s.get("name", "PLAYER"))
 			s["type"] = "open"
@@ -281,21 +270,23 @@ func _on_server_disconnected() -> void:
 	server_disconnected_err.emit()
 
 
-# ---------------------------------------------------------------------------
-# Host Lobby Controls
-# ---------------------------------------------------------------------------
 func host_cycle_slot(slot_idx: int) -> void:
 	if not is_host() or slot_idx <= 0 or slot_idx >= MAX_PLAYERS:
 		return
 	var s: Dictionary = lobby_state["slots"][slot_idx]
 	if s["type"] == "human":
-		# Kick human? Better: only cycle non-human slots
 		return
+	var is_coop := int(lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE)) == GameConfig.GameMode.NET_COOP
 	match s["type"]:
 		"open":
-			s["type"] = "bot"
-			s["name"] = "BOT " + GameConfig.PLAYER_DEFAULT_NAMES[slot_idx]
-			s["ready"] = true
+			if is_coop:
+				s["type"] = "off"
+				s["name"] = "CLOSED"
+				s["ready"] = true
+			else:
+				s["type"] = "bot"
+				s["name"] = "BOT " + GameConfig.PLAYER_DEFAULT_NAMES[slot_idx]
+				s["ready"] = true
 		"bot":
 			s["type"] = "off"
 			s["name"] = "CLOSED"
@@ -311,34 +302,54 @@ func host_update_setting(key: String, value) -> void:
 	if not is_host():
 		return
 	lobby_state[key] = value
+	if key == "net_mode" and int(value) == GameConfig.GameMode.NET_COOP:
+		# In Co-Op Campaign, convert CPU bot slots to open slots for human teammates
+		for i in range(1, MAX_PLAYERS):
+			var s: Dictionary = lobby_state["slots"][i]
+			if s["type"] == "bot":
+				s["type"] = "open"
+				s["name"] = "OPEN SLOT"
+				s["ready"] = false
 	_sync_lobby_to_all()
 
 
 func host_start_match() -> bool:
 	if not is_host():
 		return false
-	# Count active combatants (humans + bots)
+	var chosen_mode: int = int(lobby_state.get("net_mode", GameConfig.GameMode.NET_BATTLE))
+	var is_coop := (chosen_mode == GameConfig.GameMode.NET_COOP)
+
 	var active := 0
 	var final_slots: Array = []
 	for s in lobby_state["slots"]:
 		var copy: Dictionary = s.duplicate(true)
 		if copy["type"] == "open":
 			copy["type"] = "off"
+		if is_coop and copy["type"] == "bot":
+			copy["type"] = "off"
 		if copy["type"] == "human" or copy["type"] == "bot":
 			active += 1
 		final_slots.append(copy)
-	if active < 2:
+
+	# Co-Op supports 1 to 4 human players! Battle requires at least 2 bombers (humans + bots).
+	if is_coop and active < 1:
+		return false
+	if not is_coop and active < 2:
 		return false
 
 	_in_game = true
+	var start_w: int = clampi(int(lobby_state.get("start_world", 1)), 1, GameConfig.TOTAL_WORLDS)
 	var cfg := {
-		"mode": GameConfig.GameMode.NET_BATTLE,
-		"theme": lobby_state["theme"],
-		"wins_needed": lobby_state["wins_needed"],
-		"round_time": lobby_state["round_time"],
-		"skulls_enabled": lobby_state["skulls_enabled"],
-		"bot_difficulty": lobby_state["bot_difficulty"],
-		"arcade_stage": 1,
+		"mode": chosen_mode,
+		"theme": GameConfig.get_world_theme(start_w) if is_coop else str(lobby_state.get("theme", "wall")),
+		"arena_size": int(lobby_state.get("arena_size", GameConfig.ArenaSize.CLASSIC_15X13)),
+		"wins_needed": int(lobby_state.get("wins_needed", 3)),
+		"round_time": 180 if is_coop else int(lobby_state.get("round_time", 120)),
+		"skulls_enabled": false if is_coop else bool(lobby_state.get("skulls_enabled", true)),
+		"friendly_fire": bool(lobby_state.get("friendly_fire", false)) if is_coop else true,
+		"bot_difficulty": int(lobby_state.get("bot_difficulty", GameConfig.BotDifficulty.NORMAL)),
+		"start_world": start_w,
+		"start_stage": 1,
 		"slots": final_slots,
 	}
 	rpc("rpc_start_match", cfg)
@@ -359,9 +370,6 @@ func _sync_lobby_to_all() -> void:
 	rpc("rpc_sync_lobby", lobby_state)
 
 
-# ---------------------------------------------------------------------------
-# Lobby RPCs
-# ---------------------------------------------------------------------------
 @rpc("any_peer", "reliable")
 func rpc_register_player(pname: String) -> void:
 	if not is_host():
@@ -376,7 +384,6 @@ func rpc_register_player(pname: String) -> void:
 
 	var slots: Array = lobby_state["slots"]
 	var assigned := -1
-	# First try an "open" slot, then replace a "bot" slot if needed
 	for target_type in ["open", "bot", "off"]:
 		for s in slots:
 			if s["type"] == target_type:
@@ -458,17 +465,17 @@ func rpc_return_to_lobby() -> void:
 # ---------------------------------------------------------------------------
 # In-Game RPCs
 # ---------------------------------------------------------------------------
-func send_client_input(move_dir: Vector2i, bomb_seq: int) -> void:
+func send_client_input(move_dir: Vector2i, bomb_seq: int, det_seq: int = 0) -> void:
 	if is_client():
-		rpc_id(1, "rpc_client_input", move_dir.x, move_dir.y, bomb_seq)
+		rpc_id(1, "rpc_client_input", move_dir.x, move_dir.y, bomb_seq, det_seq)
 
 
 @rpc("any_peer", "unreliable_ordered")
-func rpc_client_input(mx: int, my: int, bomb_seq: int) -> void:
+func rpc_client_input(mx: int, my: int, bomb_seq: int, det_seq: int) -> void:
 	if not is_host():
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	client_input_received.emit(sender, Vector2i(clampi(mx, -1, 1), clampi(my, -1, 1)), bomb_seq)
+	client_input_received.emit(sender, Vector2i(clampi(mx, -1, 1), clampi(my, -1, 1)), bomb_seq, det_seq)
 
 
 func broadcast_state_snapshot(snapshot: Dictionary) -> void:

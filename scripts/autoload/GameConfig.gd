@@ -1,16 +1,19 @@
 extends Node
 
-const GRID_W: int = 15
-const GRID_H: int = 13
-const TILE_SIZE: int = 32
-const ARENA_ORIGIN: Vector2 = Vector2(80.0, 56.0)
-
 const PLAYER_COUNT: int = 4
+const STAGES_PER_WORLD: int = 9  # 8 regular stages + stage 9 Boss fight (8x9 = 72 stages!)
+const TOTAL_WORLDS: int = 8
 
 enum GameMode {
 	ARCADE = 0,
 	LOCAL_BATTLE = 1,
 	NET_BATTLE = 2,
+	NET_COOP = 3,
+}
+
+enum ArenaSize {
+	CLASSIC_15X13 = 0,  # Authentic 1992 Dyna Blaster single-screen arena (15x13, 32px tiles)
+	LARGE_19X15 = 1,    # Spacious 4-player arena (19x15, 24px tiles)
 }
 
 enum TileType {
@@ -27,8 +30,12 @@ enum PowerUpType {
 	FULL_FIRE = 2,
 	SPEED_UP = 3,
 	KICK = 4,
-	SHIELD = 5,
-	SKULL = 6,
+	VEST = 5,         # 1992 Manual: Jacke (Explosion immunity!)
+	SKULL = 6,        # Classic Battle Skull curses
+	REMOTE = 7,       # 1992 Manual: Fernbedienung (Manual detonate!)
+	BOMB_PASS = 8,    # 1992 Manual: Bombe mit Markierung (Walk through bombs!)
+	WALL_PASS = 9,    # 1992 Manual: Wand mit Markierung (Walk through soft blocks!)
+	EXTRA_LIFE = 10,  # 1992 Manual: Spielfigur (1-UP!)
 }
 
 enum CurseType {
@@ -46,16 +53,15 @@ enum BotDifficulty {
 	HARD = 2,
 }
 
-const SPAWN_TILES: Array[Vector2i] = [
-	Vector2i(1, 1),
-	Vector2i(13, 11),
-	Vector2i(13, 1),
-	Vector2i(1, 11),
-]
+# Active grid geometry (updated dynamically via apply_arena_size)
+var grid_w: int = 15
+var grid_h: int = 13
+var tile_size: int = 32
+var arena_origin: Vector2 = Vector2(80.0, 56.0)
 
 const PLAYER_COLORS: Array[Color] = [
 	Color(0.95, 0.96, 1.0),    # White
-	Color(0.75, 0.72, 0.88),   # Black/Gold label tint
+	Color(0.75, 0.72, 0.88),   # Black/Gold
 	Color(1.0, 0.36, 0.36),    # Red
 	Color(0.32, 0.76, 1.0),    # Blue
 ]
@@ -67,12 +73,37 @@ const PLAYER_DEFAULT_NAMES: Array[String] = [
 	"BLUE",
 ]
 
-const THEME_NAMES: Array[String] = ["classic", "castle", "magma"]
+# All 8 Original 1992 Dyna Blaster Worlds!
+const THEME_NAMES: Array[String] = [
+	"wall",
+	"mountains",
+	"river",
+	"forest",
+	"lava",
+	"castle1",
+	"castle2",
+	"final",
+]
+
 const THEME_LABELS: Dictionary = {
-	"classic": "CLASSIC GREEN",
-	"castle": "STONE CASTLE",
-	"magma": "MAGMA FOUNDRY",
+	"wall": "W1: THE WALL",
+	"mountains": "W2: ROCK MOUNTAINS",
+	"river": "W3: RIVER",
+	"forest": "W4: FOREST",
+	"lava": "W5: LAVA CAVE",
+	"castle1": "W6: CASTLE PART I",
+	"castle2": "W7: CASTLE PART II",
+	"final": "W8: FINAL CHAMBER",
 }
+
+# Authentic Boss mapping per World (0=Arion, 1=Bubbles, 2=Warp Man, 3=Black Bomberman)
+const WORLD_BOSS_KINDS: Array[int] = [0, 1, 0, 2, 1, 2, 3, 3]
+const BOSS_NAMES: Array[String] = [
+	"ARION",
+	"BUBBLES",
+	"WARP MAN",
+	"BLACK BOMBERMAN",
+]
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 
@@ -94,18 +125,49 @@ signal crt_toggled(enabled: bool)
 
 func _ready() -> void:
 	_load_settings()
+	apply_arena_size(ArenaSize.CLASSIC_15X13)
 	reset_default_local_battle()
+
+
+func apply_arena_size(size_id: int) -> void:
+	if size_id == ArenaSize.LARGE_19X15:
+		grid_w = 19
+		grid_h = 15
+		tile_size = 24
+		arena_origin = Vector2(92.0, 84.0)
+	else:
+		grid_w = 15
+		grid_h = 13
+		tile_size = 32
+		arena_origin = Vector2(80.0, 56.0)
+
+
+func get_spawn_tiles() -> Array[Vector2i]:
+	return [
+		Vector2i(1, 1),
+		Vector2i(grid_w - 2, grid_h - 2),
+		Vector2i(grid_w - 2, 1),
+		Vector2i(1, grid_h - 2),
+	]
+
+
+func get_world_theme(world_num: int) -> String:
+	var idx := clampi(world_num - 1, 0, THEME_NAMES.size() - 1)
+	return THEME_NAMES[idx]
 
 
 func reset_default_local_battle() -> void:
 	match_config = {
 		"mode": GameMode.LOCAL_BATTLE,
-		"theme": "classic",
+		"theme": "wall",
+		"arena_size": ArenaSize.CLASSIC_15X13,
 		"wins_needed": 3,
 		"round_time": 120,
 		"skulls_enabled": true,
+		"friendly_fire": true,
 		"bot_difficulty": BotDifficulty.NORMAL,
-		"arcade_stage": 1,
+		"start_world": 1,
+		"start_stage": 1,
 		"slots": [
 			{"slot": 0, "type": "human", "name": player_name, "peer_id": 1, "ready": true, "control": 0},
 			{"slot": 1, "type": "bot", "name": "BOT BLACK", "peer_id": 0, "ready": true, "control": -1},
@@ -115,16 +177,18 @@ func reset_default_local_battle() -> void:
 	}
 
 
-func setup_arcade_config(stage: int = 1) -> void:
-	var theme_idx: int = (stage - 1) % THEME_NAMES.size()
+func setup_arcade_config(world_num: int = 1, stage_in_world: int = 1, arena_sz: int = ArenaSize.CLASSIC_15X13) -> void:
 	match_config = {
 		"mode": GameMode.ARCADE,
-		"theme": THEME_NAMES[theme_idx],
+		"theme": get_world_theme(world_num),
+		"arena_size": arena_sz,
 		"wins_needed": 1,
 		"round_time": 180,
 		"skulls_enabled": false,
+		"friendly_fire": false,
 		"bot_difficulty": BotDifficulty.NORMAL,
-		"arcade_stage": stage,
+		"start_world": clampi(world_num, 1, TOTAL_WORLDS),
+		"start_stage": clampi(stage_in_world, 1, STAGES_PER_WORLD),
 		"slots": [
 			{"slot": 0, "type": "human", "name": player_name, "peer_id": 1, "ready": true, "control": 0},
 			{"slot": 1, "type": "off", "name": "", "peer_id": 0, "ready": false, "control": -1},
@@ -135,16 +199,16 @@ func setup_arcade_config(stage: int = 1) -> void:
 
 
 func grid_to_world(cell: Vector2i) -> Vector2:
-	return ARENA_ORIGIN + Vector2(cell.x * TILE_SIZE + TILE_SIZE * 0.5, cell.y * TILE_SIZE + TILE_SIZE * 0.5)
+	return arena_origin + Vector2(cell.x * tile_size + tile_size * 0.5, cell.y * tile_size + tile_size * 0.5)
 
 
 func world_to_grid(pos: Vector2) -> Vector2i:
-	var local: Vector2 = pos - ARENA_ORIGIN
-	return Vector2i(int(floor(local.x / TILE_SIZE)), int(floor(local.y / TILE_SIZE)))
+	var local: Vector2 = pos - arena_origin
+	return Vector2i(int(floor(local.x / tile_size)), int(floor(local.y / tile_size)))
 
 
 func is_inside_playable(cell: Vector2i) -> bool:
-	return cell.x >= 1 and cell.x <= GRID_W - 2 and cell.y >= 1 and cell.y <= GRID_H - 2
+	return cell.x >= 1 and cell.x <= grid_w - 2 and cell.y >= 1 and cell.y <= grid_h - 2
 
 
 func set_crt(enabled: bool) -> void:

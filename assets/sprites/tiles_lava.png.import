@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://whm15i480lkr"
-path="res://.godot/imported/tiles_castle.png-87dd5a086804c38243d512f38fe38ecb.ctex"
+uid="uid://crujetj3oe1qv"
+path="res://.godot/imported/tiles_lava.png-7f4560cf5639991a0e09659a2aa83313.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/tiles_castle.png"
-dest_files=["res://.godot/imported/tiles_castle.png-87dd5a086804c38243d512f38fe38ecb.ctex"]
+source_file="res://assets/sprites/tiles_lava.png"
+dest_files=["res://.godot/imported/tiles_lava.png-7f4560cf5639991a0e09659a2aa83313.ctex"]
 
 [params]
 

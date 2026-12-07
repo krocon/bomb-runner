@@ -52,60 +52,64 @@ func hide_all() -> void:
 
 func _build_how_to_play() -> void:
 	var box := PanelContainer.new()
-	box.position = Vector2(36, 26)
-	box.size = Vector2(568, 428)
+	box.position = Vector2(24, 14)
+	box.size = Vector2(592, 452)
 	box.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.09, 0.10, 0.17, 0.98), Color(0.95, 0.74, 0.24)))
 	add_child(box)
 	_how_to_panel = box
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 5)
 	box.add_child(vb)
 
 	var title := Label.new()
-	title.text = "HOW TO PLAY BOMB RUNNER"
+	title.text = "HOW TO PLAY — 1992 DYNA BLASTER MANUAL"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", 16)
 	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.32))
 	vb.add_child(title)
 
 	var ctrl := Label.new()
-	ctrl.text = "CONTROLS:\n  1P / ONLINE:  WASD or ARROW KEYS to Move   |   SPACE / ENTER to Drop Bomb\n  2P LOCAL:     P1 = WASD + SPACE   |   P2 = ARROWS + ENTER\n  HOTKEYS:      ESC = Pause   |   F2 = Toggle CRT Scanlines   |   M = Mute"
-	ctrl.add_theme_font_size_override("font_size", 10)
+	ctrl.text = "1P / ONLINE: WASD or ARROWS = Move  |  SPACE / ENTER = Bomb  |  F / X / SHIFT = Remote Detonate\n2P LOCAL: P1 = WASD + SPACE (F=Det)  |  P2 = ARROWS + ENTER (BKSP=Det)  |  F2=CRT  M=Mute"
+	ctrl.add_theme_font_size_override("font_size", 9)
 	ctrl.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
 	vb.add_child(ctrl)
 
 	var ititle := Label.new()
-	ititle.text = "CLASSIC DYNABLASTER POWER-UPS:"
-	ititle.add_theme_font_size_override("font_size", 12)
+	ititle.text = "ALL 11 ORIGINAL 1992 POWER-UPS:"
+	ititle.add_theme_font_size_override("font_size", 11)
 	ititle.add_theme_color_override("font_color", Color(1.0, 0.82, 0.34))
 	vb.add_child(ititle)
 
 	var ptex: Texture2D = load("res://assets/sprites/powerups.png") if ResourceLoader.exists("res://assets/sprites/powerups.png") else null
 	var items := [
-		[0, "BOMB UP", "Carry +1 extra simultaneous bomb (up to 8)."],
-		[1, "FIRE UP", "Increases cross-shaped explosion range by +1 tile."],
-		[2, "FULL FIRE", "Instantly maximizes your explosion range!"],
-		[3, "ROLLER SKATE", "Increases running speed to outrun blasts."],
-		[4, "BOMB KICK", "Walk into any bomb to kick it sliding down the lane!"],
-		[5, "SHIELD", "Absorbs one lethal explosion or enemy touch."],
-		[6, "CURSED SKULL", "Random debuff! Bump another bomber to pass it on!"],
+		[0, "BOMB UP", "Carry +1 simultaneous bomb (max 8)."],
+		[1, "FIRE UP", "Cross explosion range +1 tile."],
+		[2, "FULL FIRE", "Instantly maximizes flame range!"],
+		[3, "ROLLER SKATES", "Faster running speed."],
+		[7, "REMOTE [F/X]", "Manually detonate placed bombs!"],
+		[8, "BOMB PASS", "Walk right through placed bombs."],
+		[9, "WALL PASS", "Walk right through soft blocks!"],
+		[5, "FIRE VEST", "Temporary full blast immunity!"],
+		[10, "1-UP LIFE", "Extra life in 8-World Campaign."],
+		[4, "BOMB KICK", "Kick bombs sliding down lanes."],
+		[6, "CURSED SKULL", "Random debuff! Bump to pass on."],
 	]
 
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 5)
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 3)
 	vb.add_child(grid)
 
 	for it in items:
 		var hb := HBoxContainer.new()
 		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.add_theme_constant_override("separation", 6)
+		hb.add_theme_constant_override("separation", 5)
 		grid.add_child(hb)
 
 		var ico := TextureRect.new()
-		ico.custom_minimum_size = Vector2(26, 26)
+		ico.custom_minimum_size = Vector2(22, 22)
 		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		if ptex != null:
 			var at := AtlasTexture.new()
@@ -123,9 +127,9 @@ func _build_how_to_play() -> void:
 		hb.add_child(lbl)
 
 	var tip := Label.new()
-	tip.text = "TIP: In Battle Mode, when 40 seconds remain, HURRY UP! blocks spiral inward — get to the center! In Arcade Mode, clear all enemies and blast soft bricks to find the Exit Portal."
+	tip.text = "8 ORIGINAL WORLDS (64 Stages + 8 Bosses: Arion, Bubbles, Warp Man, Black Bomberman)! Play solo or 1-4P Network Co-Op / Battle in Classic 15x13 or Large 19x15 arenas. Watch out: blasting the Exit Door spawns extra foes!"
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD
-	tip.add_theme_font_size_override("font_size", 10)
+	tip.add_theme_font_size_override("font_size", 9)
 	tip.add_theme_color_override("font_color", Color(0.64, 0.94, 0.72))
 	vb.add_child(tip)
 

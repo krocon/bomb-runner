@@ -21,6 +21,10 @@ var _banner_panel: PanelContainer
 var _banner_title: Label
 var _banner_sub: Label
 
+var _boss_bar_panel: PanelContainer
+var _boss_bar_lbl: Label
+var _boss_hp_bar: ProgressBar
+
 var _pause_overlay: ColorRect
 var _match_over_overlay: ColorRect
 var _mo_title: Label
@@ -36,6 +40,7 @@ func _ready() -> void:
 	_load_icons()
 	_build_top_bar()
 	_build_sidebars()
+	_build_boss_bar()
 	_build_banner()
 	_build_pause_overlay()
 	_build_match_over_overlay()
@@ -55,25 +60,32 @@ func _load_icons() -> void:
 
 
 func _build_top_bar() -> void:
+	# Authentic 1992 Dyna Blaster turquoise/cyan arcade top HUD bezel!
 	var bar := Panel.new()
 	bar.position = Vector2(0, 0)
 	bar.size = Vector2(640, 52)
-	bar.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.11, 0.12, 0.19, 1.0), Color(0.86, 0.66, 0.24)))
+	bar.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.22, 0.74, 0.84, 1.0), Color(0.08, 0.24, 0.34)))
 	add_child(bar)
 
+	var left_box := Panel.new()
+	left_box.position = Vector2(8, 8)
+	left_box.size = Vector2(228, 36)
+	left_box.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.03, 0.04, 0.06), Color(0.76, 0.92, 0.96)))
+	bar.add_child(left_box)
+
 	_top_left_lbl = Label.new()
-	_top_left_lbl.position = Vector2(12, 8)
-	_top_left_lbl.size = Vector2(210, 36)
+	_top_left_lbl.set_anchors_preset(PRESET_FULL_RECT)
+	_top_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_top_left_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_top_left_lbl.add_theme_font_size_override("font_size", 12)
-	_top_left_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.48))
-	bar.add_child(_top_left_lbl)
+	_top_left_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+	left_box.add_child(_top_left_lbl)
 
-	# Retro recessed clock display
+	# Retro pitch-black inset LED clock display (classic 1992 Dyna Blaster look!)
 	var clock_box := Panel.new()
-	clock_box.position = Vector2(258, 7)
-	clock_box.size = Vector2(124, 38)
-	clock_box.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.04, 0.05, 0.08), Color(0.65, 0.50, 0.20)))
+	clock_box.position = Vector2(252, 7)
+	clock_box.size = Vector2(132, 38)
+	clock_box.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.02, 0.02, 0.04), Color(0.95, 0.24, 0.22)))
 	bar.add_child(clock_box)
 
 	_clock_lbl = Label.new()
@@ -82,17 +94,22 @@ func _build_top_bar() -> void:
 	_clock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_clock_lbl.text = "02:00"
 	_clock_lbl.add_theme_font_size_override("font_size", 20)
-	_clock_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.85))
+	_clock_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	clock_box.add_child(_clock_lbl)
 
+	var right_box := Panel.new()
+	right_box.position = Vector2(398, 8)
+	right_box.size = Vector2(134, 36)
+	right_box.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.03, 0.04, 0.06), Color(0.76, 0.92, 0.96)))
+	bar.add_child(right_box)
+
 	_top_right_lbl = Label.new()
-	_top_right_lbl.position = Vector2(394, 8)
-	_top_right_lbl.size = Vector2(138, 36)
-	_top_right_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_top_right_lbl.set_anchors_preset(PRESET_FULL_RECT)
+	_top_right_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_top_right_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_top_right_lbl.add_theme_font_size_override("font_size", 10)
-	_top_right_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.92))
-	bar.add_child(_top_right_lbl)
+	_top_right_lbl.add_theme_font_size_override("font_size", 11)
+	_top_right_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.44))
+	right_box.add_child(_top_right_lbl)
 
 	_mute_btn = Button.new()
 	_mute_btn.position = Vector2(540, 11)
@@ -183,6 +200,34 @@ func _build_sidebars() -> void:
 			"stats": stats_lbl,
 			"badge": badge_lbl,
 		})
+
+
+func _build_boss_bar() -> void:
+	_boss_bar_panel = PanelContainer.new()
+	_boss_bar_panel.position = Vector2(180, 56)
+	_boss_bar_panel.size = Vector2(280, 26)
+	_boss_bar_panel.visible = false
+	_boss_bar_panel.add_theme_stylebox_override("panel", GameConfig.make_retro_panel(Color(0.14, 0.05, 0.08, 0.92), Color(1.0, 0.36, 0.28)))
+	add_child(_boss_bar_panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	_boss_bar_panel.add_child(hb)
+
+	_boss_bar_lbl = Label.new()
+	_boss_bar_lbl.text = "BOSS"
+	_boss_bar_lbl.add_theme_font_size_override("font_size", 10)
+	_boss_bar_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.36))
+	hb.add_child(_boss_bar_lbl)
+
+	_boss_hp_bar = ProgressBar.new()
+	_boss_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boss_hp_bar.custom_minimum_size = Vector2(0, 12)
+	_boss_hp_bar.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.95, 0.24, 0.22)
+	_boss_hp_bar.add_theme_stylebox_override("fill", fill)
+	hb.add_child(_boss_hp_bar)
 
 
 func _build_banner() -> void:
@@ -340,8 +385,16 @@ func update_hud(data: Dictionary) -> void:
 	else:
 		_clock_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.85))
 
+	var is_campaign := (m == GameConfig.GameMode.ARCADE or m == GameConfig.GameMode.NET_COOP)
+	var w: int = int(data.get("world", 1))
+	var st: int = int(data.get("stage", 1))
+	var stage_lbl := "BOSS" if st >= GameConfig.STAGES_PER_WORLD else str(st)
+
 	if m == GameConfig.GameMode.ARCADE:
-		_top_left_lbl.text = "ARCADE  STAGE %d" % int(data.get("stage", 1))
+		_top_left_lbl.text = "ARCADE  W%d-%s" % [w, stage_lbl]
+		_top_right_lbl.text = "FOES: %d" % int(data.get("enemies_left", 0))
+	elif m == GameConfig.GameMode.NET_COOP:
+		_top_left_lbl.text = "CO-OP   W%d-%s" % [w, stage_lbl]
 		_top_right_lbl.text = "FOES: %d" % int(data.get("enemies_left", 0))
 	elif m == GameConfig.GameMode.NET_BATTLE:
 		_top_left_lbl.text = "ONLINE  RND %d" % int(data.get("round", 1))
@@ -349,6 +402,15 @@ func update_hud(data: Dictionary) -> void:
 	else:
 		_top_left_lbl.text = "BATTLE  RND %d" % int(data.get("round", 1))
 		_top_right_lbl.text = "FIRST TO %d" % int(data.get("wins_needed", 3))
+
+	var boss_info: Dictionary = data.get("boss", {})
+	if not boss_info.is_empty():
+		_boss_bar_panel.visible = true
+		_boss_bar_lbl.text = str(boss_info.get("name", "BOSS"))
+		_boss_hp_bar.max_value = float(boss_info.get("max_hp", 4))
+		_boss_hp_bar.value = float(boss_info.get("hp", 0))
+	else:
+		_boss_bar_panel.visible = false
 
 	var by_slot: Dictionary = {}
 	for ps in data.get("players", []):
@@ -365,7 +427,7 @@ func update_hud(data: Dictionary) -> void:
 		var alive: bool = bool(ps["alive"])
 		card["portrait"].modulate = Color.WHITE if alive else Color(0.35, 0.35, 0.40, 0.65)
 
-		if m == GameConfig.GameMode.ARCADE:
+		if is_campaign:
 			card["wins"].text = "HP x%d" % int(ps["lives"])
 			card["stats"].text = "SCR %d\nB:%d F:%d\nSPD:%d" % [
 				int(ps["score"]),
@@ -388,9 +450,18 @@ func update_hud(data: Dictionary) -> void:
 		elif int(ps["curse"]) != GameConfig.CurseType.NONE:
 			badge.text = "CURSED!"
 			badge.add_theme_color_override("font_color", Color(0.88, 0.45, 1.0))
-		elif bool(ps["shield"]):
-			badge.text = "SHIELD"
-			badge.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
+		elif bool(ps.get("vest", false)):
+			badge.text = "VEST!"
+			badge.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+		elif bool(ps.get("has_remote", false)):
+			badge.text = "REMOTE"
+			badge.add_theme_color_override("font_color", Color(1.0, 0.52, 0.78))
+		elif bool(ps.get("has_wall_pass", false)):
+			badge.text = "WALLPASS"
+			badge.add_theme_color_override("font_color", Color(0.95, 0.74, 0.45))
+		elif bool(ps.get("has_bomb_pass", false)):
+			badge.text = "BOMBPASS"
+			badge.add_theme_color_override("font_color", Color(0.48, 0.88, 1.0))
 		elif bool(ps["can_kick"]):
 			badge.text = "KICK"
 			badge.add_theme_color_override("font_color", Color(0.45, 0.96, 0.50))
@@ -417,7 +488,7 @@ func show_match_over(summary: Dictionary) -> void:
 	_pause_overlay.visible = false
 	_mo_title.text = str(summary.get("title", "MATCH OVER"))
 	_mo_sub.text = str(summary.get("subtitle", ""))
-	var is_net := int(summary.get("mode", 0)) == GameConfig.GameMode.NET_BATTLE
+	var is_net := int(summary.get("mode", 0)) == GameConfig.GameMode.NET_BATTLE or int(summary.get("mode", 0)) == GameConfig.GameMode.NET_COOP
 	_mo_rematch_btn.visible = (not is_net) or NetworkManager.is_host()
 	_mo_lobby_btn.visible = is_net and NetworkManager.is_host()
 	_match_over_overlay.visible = true
@@ -425,5 +496,6 @@ func show_match_over(summary: Dictionary) -> void:
 
 func hide_overlays() -> void:
 	_banner_panel.visible = false
+	_boss_bar_panel.visible = false
 	_pause_overlay.visible = false
 	_match_over_overlay.visible = false

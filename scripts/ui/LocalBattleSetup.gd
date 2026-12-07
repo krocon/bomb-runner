@@ -9,6 +9,7 @@ var _slot_btns: Array[Button] = []
 var _slot_sub_lbls: Array[Label] = []
 
 var _theme_idx: int = 0
+var _arena_size: int = GameConfig.ArenaSize.CLASSIC_15X13
 var _wins_choices: Array[int] = [1, 2, 3, 5]
 var _wins_idx: int = 2
 var _time_choices: Array[int] = [90, 120, 180]
@@ -17,6 +18,7 @@ var _diff_idx: int = 1
 var _skulls_on: bool = true
 
 var _theme_btn: Button
+var _size_btn: Button
 var _wins_btn: Button
 var _time_btn: Button
 var _diff_btn: Button
@@ -107,8 +109,12 @@ func _build_ui() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	opts.add_child(grid)
 
-	_theme_btn = _add_opt_row(grid, "ARENA THEME:", func():
+	_theme_btn = _add_opt_row(grid, "ARENA WORLD:", func():
 		_theme_idx = (_theme_idx + 1) % GameConfig.THEME_NAMES.size()
+		_refresh_labels()
+	)
+	_size_btn = _add_opt_row(grid, "ARENA SIZE:", func():
+		_arena_size = GameConfig.ArenaSize.LARGE_19X15 if _arena_size == GameConfig.ArenaSize.CLASSIC_15X13 else GameConfig.ArenaSize.CLASSIC_15X13
 		_refresh_labels()
 	)
 	_wins_btn = _add_opt_row(grid, "TROPHIES TO WIN:", func():
@@ -230,6 +236,7 @@ func _refresh_labels() -> void:
 
 	var tname: String = GameConfig.THEME_NAMES[_theme_idx]
 	_theme_btn.text = GameConfig.THEME_LABELS[tname]
+	_size_btn.text = "CLASSIC 15x13" if _arena_size == GameConfig.ArenaSize.CLASSIC_15X13 else "LARGE 19x15"
 	_wins_btn.text = "%d" % _wins_choices[_wins_idx]
 	_time_btn.text = "%d SEC" % _time_choices[_time_idx]
 	var dnames := ["EASY", "NORMAL", "HARD"]
@@ -270,11 +277,14 @@ func _on_start_pressed() -> void:
 	var cfg := {
 		"mode": GameConfig.GameMode.LOCAL_BATTLE,
 		"theme": GameConfig.THEME_NAMES[_theme_idx],
+		"arena_size": _arena_size,
 		"wins_needed": _wins_choices[_wins_idx],
 		"round_time": _time_choices[_time_idx],
 		"skulls_enabled": _skulls_on,
+		"friendly_fire": true,
 		"bot_difficulty": _diff_idx,
-		"arcade_stage": 1,
+		"start_world": 1,
+		"start_stage": 1,
 		"slots": slots,
 	}
 	GameConfig.match_config = cfg
